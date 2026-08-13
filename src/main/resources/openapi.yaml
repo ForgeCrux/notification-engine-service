@@ -1,0 +1,794 @@
+openapi: 3.0.3
+info:
+  contact:
+    email: coms@probestack.io
+    name: Communication Team
+  description: |
+    Centralized notification service for sending emails, SMS, and push notifications.
+    Manages templates, delivery logs, and retry policies.
+  title: Notification Engine Service
+  version: 1.0.0
+  x-proxy-config:
+    upstream-url: https://notification-service.probestack.io
+    service-name: notification-gateway
+    rate-limit: 500/minute
+    cors-enabled: true
+    retries: 2
+servers:
+- description: Production Gateway
+  url: https://gateway.probestack.io/notification/v1
+- description: Local Gateway
+  url: http://localhost:8000/notification/v1
+security:
+- ApiKeyAuth: []
+tags:
+- description: Send notifications to users
+  name: Send
+- description: Manage reusable notification templates
+  name: Templates
+- description: Query notification delivery history
+  name: Logs
+paths:
+  /send:
+    post:
+      description: "Delivers an email, SMS, or push notification to a target recipient.\
+        \ Uses a template if `templateId` is provided, otherwise uses the inline `content`."
+      operationId: sendNotification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendNotificationRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendNotificationResponse"
+          description: Notification accepted for delivery (async processing).
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Invalid request payload or parameters.
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Missing or invalid API Key.
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Internal server error.
+      summary: Send a notification
+      tags:
+      - Send
+      x-proxy-route:
+        methods:
+        - POST
+        plugins:
+        - name: cors
+        - name: rate-limiting
+          config:
+            minute: 500
+        - name: request-transformer
+          config:
+            add:
+              headers:
+              - "X-Notification-Correlation:${uuid}"
+      x-content-type: application/json
+      x-accepts: application/json
+      x-tags:
+      - tag: Send
+  /templates:
+    get:
+      description: "Fetches all notification templates, optionally filtered by type."
+      operationId: listTemplates
+      parameters:
+      - description: Filter by notification type
+        explode: true
+        in: query
+        name: type
+        required: false
+        schema:
+          enum:
+          - EMAIL
+          - SMS
+          - PUSH
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/NotificationTemplate"
+                type: array
+          description: Templates fetched successfully
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Missing or invalid API Key.
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Internal server error.
+      summary: List templates
+      tags:
+      - Templates
+      x-proxy-route:
+        methods:
+        - GET
+        plugins:
+        - name: cors
+        - name: proxy-cache
+          config:
+            cache_ttl: 120
+      x-accepts: application/json
+      x-tags:
+      - tag: Templates
+    post:
+      description: "Adds a new reusable template for emails, SMS, or push messages."
+      operationId: createTemplate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTemplateRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplate"
+          description: Template created successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Invalid request payload or parameters.
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Missing or invalid API Key.
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Internal server error.
+      summary: Create a new template
+      tags:
+      - Templates
+      x-proxy-route:
+        methods:
+        - POST
+        plugins:
+        - name: cors
+        - name: rate-limiting
+          config:
+            minute: 50
+      x-content-type: application/json
+      x-accepts: application/json
+      x-tags:
+      - tag: Templates
+  /templates/{templateId}:
+    delete:
+      description: Permanently removes a template. Active notifications will not be
+        affected.
+      operationId: deleteTemplate
+      parameters:
+      - explode: false
+        in: path
+        name: templateId
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "204":
+          description: Template deleted successfully
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Missing or invalid API Key.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Resource not found.
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Internal server error.
+      summary: Delete a template
+      tags:
+      - Templates
+      x-proxy-route:
+        methods:
+        - DELETE
+        plugins:
+        - name: cors
+      x-accepts: application/json
+      x-tags:
+      - tag: Templates
+    get:
+      description: Retrieves a specific template by its unique identifier.
+      operationId: getTemplateById
+      parameters:
+      - explode: false
+        in: path
+        name: templateId
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplate"
+          description: Template found
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Missing or invalid API Key.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Resource not found.
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Internal server error.
+      summary: Get template by ID
+      tags:
+      - Templates
+      x-proxy-route:
+        methods:
+        - GET
+        plugins:
+        - name: cors
+        - name: proxy-cache
+          config:
+            cache_ttl: 300
+      x-accepts: application/json
+      x-tags:
+      - tag: Templates
+    put:
+      description: "Modifies an existing template's content, subject, or variables."
+      operationId: updateTemplate
+      parameters:
+      - explode: false
+        in: path
+        name: templateId
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTemplateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTemplate"
+          description: Template updated successfully
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Invalid request payload or parameters.
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Missing or invalid API Key.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Resource not found.
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Internal server error.
+      summary: Update a template
+      tags:
+      - Templates
+      x-proxy-route:
+        methods:
+        - PUT
+        plugins:
+        - name: cors
+      x-content-type: application/json
+      x-accepts: application/json
+      x-tags:
+      - tag: Templates
+  /logs:
+    get:
+      description: "Retrieves delivery logs with filters for recipient, type, status,\
+        \ and date range."
+      operationId: listNotificationLogs
+      parameters:
+      - description: Email or phone number of the recipient
+        explode: true
+        in: query
+        name: recipient
+        required: false
+        schema:
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: type
+        required: false
+        schema:
+          enum:
+          - EMAIL
+          - SMS
+          - PUSH
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: status
+        required: false
+        schema:
+          enum:
+          - PENDING
+          - SENT
+          - DELIVERED
+          - FAILED
+          - BOUNCED
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: fromDate
+        required: false
+        schema:
+          format: date-time
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: toDate
+        required: false
+        schema:
+          format: date-time
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: page
+        required: false
+        schema:
+          default: 1
+          minimum: 1
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: size
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          type: integer
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogListResponse"
+          description: Logs fetched successfully
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Missing or invalid API Key.
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Internal server error.
+      summary: List notification logs
+      tags:
+      - Logs
+      x-proxy-route:
+        methods:
+        - GET
+        plugins:
+        - name: cors
+        - name: rate-limiting
+          config:
+            minute: 200
+      x-accepts: application/json
+      x-tags:
+      - tag: Logs
+  /logs/{logId}:
+    get:
+      description: Retrieves detailed information about a specific notification delivery
+        attempt.
+      operationId: getNotificationLogById
+      parameters:
+      - explode: false
+        in: path
+        name: logId
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationLog"
+          description: Log entry found
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Missing or invalid API Key.
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Resource not found.
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Internal server error.
+      summary: Get log by ID
+      tags:
+      - Logs
+      x-proxy-route:
+        methods:
+        - GET
+        plugins:
+        - name: cors
+      x-accepts: application/json
+      x-tags:
+      - tag: Logs
+components:
+  responses:
+    BadRequest:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+      description: Invalid request payload or parameters.
+    Unauthorized:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+      description: Missing or invalid API Key.
+    NotFound:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+      description: Resource not found.
+    InternalError:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+      description: Internal server error.
+  schemas:
+    SendNotificationRequest:
+      example:
+        variables:
+          name: John
+        sender: no-reply@probestack.io
+        subject: Welcome to Probestack!
+        recipient: user@example.com
+        type: EMAIL
+        templateId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        priority: NORMAL
+        content: "Hello {{name}}, welcome to the platform."
+      properties:
+        recipient:
+          example: user@example.com
+          type: string
+        type:
+          enum:
+          - EMAIL
+          - SMS
+          - PUSH
+          example: EMAIL
+          type: string
+        templateId:
+          description: "If provided, template is used; otherwise `subject` and `content`\
+            \ are required."
+          format: uuid
+          type: string
+        subject:
+          example: Welcome to Probestack!
+          type: string
+        content:
+          example: "Hello {{name}}, welcome to the platform."
+          type: string
+        variables:
+          additionalProperties:
+            type: string
+          description: Key-value pairs for template interpolation
+          example:
+            name: John
+          type: object
+        priority:
+          default: NORMAL
+          enum:
+          - LOW
+          - NORMAL
+          - HIGH
+          type: string
+        sender:
+          example: no-reply@probestack.io
+          type: string
+      required:
+      - recipient
+      - type
+      type: object
+    SendNotificationResponse:
+      example:
+        notificationId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        message: Notification queued for delivery.
+        status: ACCEPTED
+      properties:
+        notificationId:
+          format: uuid
+          type: string
+        status:
+          enum:
+          - ACCEPTED
+          - REJECTED
+          type: string
+        message:
+          example: Notification queued for delivery.
+          type: string
+      type: object
+    NotificationTemplate:
+      example:
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        variables:
+        - name
+        - activationLink
+        subject: "Welcome {{name}}!"
+        name: User Welcome Email
+        id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        type: EMAIL
+        content: "Hi {{name}}, thanks for joining."
+        updatedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        id:
+          format: uuid
+          type: string
+        name:
+          example: User Welcome Email
+          type: string
+        type:
+          enum:
+          - EMAIL
+          - SMS
+          - PUSH
+          type: string
+        subject:
+          example: "Welcome {{name}}!"
+          type: string
+        content:
+          example: "Hi {{name}}, thanks for joining."
+          type: string
+        variables:
+          example:
+          - name
+          - activationLink
+          items:
+            type: string
+          type: array
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      type: object
+    CreateTemplateRequest:
+      example:
+        subject: "Order #{{orderId}} confirmed"
+        name: Order Confirmation SMS
+        type: EMAIL
+        content: "Your order #{{orderId}} has been confirmed."
+      properties:
+        name:
+          example: Order Confirmation SMS
+          type: string
+        type:
+          enum:
+          - EMAIL
+          - SMS
+          - PUSH
+          type: string
+        subject:
+          example: "Order #{{orderId}} confirmed"
+          type: string
+        content:
+          example: "Your order #{{orderId}} has been confirmed."
+          type: string
+      required:
+      - content
+      - name
+      - type
+      type: object
+    UpdateTemplateRequest:
+      example:
+        subject: subject
+        name: name
+        content: content
+      properties:
+        name:
+          type: string
+        subject:
+          type: string
+        content:
+          type: string
+      type: object
+    NotificationLog:
+      example:
+        recipient: recipient
+        notificationId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        sentAt: 2000-01-23T04:56:07.000+00:00
+        type: EMAIL
+        providerResponse: 250 OK
+        status: PENDING
+        deliveredAt: 2000-01-23T04:56:07.000+00:00
+        attempts: 1
+      properties:
+        id:
+          format: uuid
+          type: string
+        notificationId:
+          format: uuid
+          type: string
+        recipient:
+          type: string
+        type:
+          enum:
+          - EMAIL
+          - SMS
+          - PUSH
+          type: string
+        status:
+          enum:
+          - PENDING
+          - SENT
+          - DELIVERED
+          - FAILED
+          - BOUNCED
+          type: string
+        providerResponse:
+          example: 250 OK
+          type: string
+        sentAt:
+          format: date-time
+          type: string
+        deliveredAt:
+          format: date-time
+          type: string
+        attempts:
+          example: 1
+          type: integer
+      type: object
+    LogListResponse:
+      example:
+        size: 6
+        totalPages: 5
+        page: 0
+        content:
+        - recipient: recipient
+          notificationId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          sentAt: 2000-01-23T04:56:07.000+00:00
+          type: EMAIL
+          providerResponse: 250 OK
+          status: PENDING
+          deliveredAt: 2000-01-23T04:56:07.000+00:00
+          attempts: 1
+        - recipient: recipient
+          notificationId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          sentAt: 2000-01-23T04:56:07.000+00:00
+          type: EMAIL
+          providerResponse: 250 OK
+          status: PENDING
+          deliveredAt: 2000-01-23T04:56:07.000+00:00
+          attempts: 1
+        totalElements: 1
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+        content:
+          items:
+            $ref: "#/components/schemas/NotificationLog"
+          type: array
+      type: object
+    ErrorResponse:
+      properties:
+        status:
+          type: integer
+        errorCode:
+          type: string
+        message:
+          type: string
+        timestamp:
+          format: date-time
+          type: string
+        path:
+          type: string
+      required:
+      - message
+      - status
+      type: object
+  securitySchemes:
+    ApiKeyAuth:
+      in: header
+      name: X-API-Key
+      type: apiKey

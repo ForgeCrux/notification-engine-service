@@ -1,0 +1,312 @@
+{
+  "info" : {
+    "_postman_id" : "79f0eb14-4718-4e63-95b0-870436760cf8",
+    "name" : "Notification Engine Service",
+    "description" : "Generated Postman collection for notification-engine-service",
+    "schema" : "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable" : [ {
+    "key" : "baseUrl",
+    "value" : "http://localhost:8080",
+    "type" : "string"
+  }, {
+    "key" : "bearerToken",
+    "value" : "",
+    "type" : "string"
+  }, {
+    "key" : "resourceId",
+    "value" : "sample-id",
+    "type" : "string"
+  }, {
+    "key" : "clientId",
+    "value" : "generated-service-client",
+    "type" : "string"
+  }, {
+    "key" : "clientSecret",
+    "value" : "change-me",
+    "type" : "string"
+  }, {
+    "key" : "scope",
+    "value" : "api.read api.write",
+    "type" : "string"
+  } ],
+  "item" : [ {
+    "name" : "Health",
+    "item" : [ {
+      "name" : "Liveness",
+      "request" : {
+        "auth" : {
+          "type" : "noauth"
+        },
+        "method" : "GET",
+        "header" : [ {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/actuator/health/liveness",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "actuator", "health", "liveness" ]
+        }
+      }
+    } ]
+  }, {
+    "name" : "Security",
+    "item" : [ {
+      "name" : "Get OAuth2 Token",
+      "request" : {
+        "auth" : {
+          "type" : "basic",
+          "basic" : [ {
+            "key" : "username",
+            "value" : "{{clientId}}",
+            "type" : "string"
+          }, {
+            "key" : "password",
+            "value" : "{{clientSecret}}",
+            "type" : "string"
+          } ]
+        },
+        "method" : "POST",
+        "header" : [ {
+          "key" : "Content-Type",
+          "value" : "application/x-www-form-urlencoded"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "body" : {
+          "mode" : "urlencoded",
+          "urlencoded" : [ {
+            "key" : "grant_type",
+            "value" : "client_credentials",
+            "type" : "text"
+          }, {
+            "key" : "scope",
+            "value" : "{{scope}}",
+            "type" : "text"
+          } ]
+        },
+        "url" : {
+          "raw" : "{{baseUrl}}/oauth2/token",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "oauth2", "token" ]
+        }
+      },
+      "event" : [ {
+        "listen" : "test",
+        "script" : {
+          "type" : "text/javascript",
+          "exec" : [ "const json = pm.response.json();", "if (json.access_token) {", "  pm.collectionVariables.set(\"bearerToken\", json.access_token);", "}" ]
+        }
+      } ]
+    } ]
+  }, {
+    "name" : "Send",
+    "item" : [ {
+      "name" : "Send a notification",
+      "request" : {
+        "method" : "POST",
+        "header" : [ {
+          "key" : "Authorization",
+          "value" : "Bearer {{bearerToken}}"
+        }, {
+          "key" : "Content-Type",
+          "value" : "application/json"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/send",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "send" ]
+        },
+        "body" : {
+          "mode" : "raw",
+          "raw" : "{\n  \"recipient\" : \"user@example.com\",\n  \"type\" : \"EMAIL\",\n  \"templateId\" : \"046b6c7f-0b8a-43b9-b35d-6489e6daee91\",\n  \"subject\" : \"Welcome to Probestack!\",\n  \"content\" : \"Hello {{name}}, welcome to the platform.\",\n  \"variables\" : {\n    \"name\" : \"John\"\n  },\n  \"priority\" : \"NORMAL\",\n  \"sender\" : \"no-reply@probestack.io\"\n}",
+          "options" : {
+            "raw" : {
+              "language" : "json"
+            }
+          }
+        }
+      }
+    } ]
+  }, {
+    "name" : "Templates",
+    "item" : [ {
+      "name" : "List templates",
+      "request" : {
+        "method" : "GET",
+        "header" : [ {
+          "key" : "Authorization",
+          "value" : "Bearer {{bearerToken}}"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/templates?type=EMAIL",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "templates" ],
+          "query" : [ {
+            "key" : "type",
+            "value" : "EMAIL"
+          } ]
+        }
+      }
+    }, {
+      "name" : "Create a new template",
+      "request" : {
+        "method" : "POST",
+        "header" : [ {
+          "key" : "Authorization",
+          "value" : "Bearer {{bearerToken}}"
+        }, {
+          "key" : "Content-Type",
+          "value" : "application/json"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/templates",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "templates" ]
+        },
+        "body" : {
+          "mode" : "raw",
+          "raw" : "{\n  \"name\" : \"Order Confirmation SMS\",\n  \"type\" : \"EMAIL\",\n  \"subject\" : \"Order #{{orderId}} confirmed\",\n  \"content\" : \"Your order #{{orderId}} has been confirmed.\"\n}",
+          "options" : {
+            "raw" : {
+              "language" : "json"
+            }
+          }
+        }
+      }
+    }, {
+      "name" : "Delete a template",
+      "request" : {
+        "method" : "DELETE",
+        "header" : [ {
+          "key" : "Authorization",
+          "value" : "Bearer {{bearerToken}}"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/templates/{{{resourceId}}}",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "templates", "{{{resourceId}}}" ]
+        }
+      }
+    }, {
+      "name" : "Get template by ID",
+      "request" : {
+        "method" : "GET",
+        "header" : [ {
+          "key" : "Authorization",
+          "value" : "Bearer {{bearerToken}}"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/templates/{{{resourceId}}}",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "templates", "{{{resourceId}}}" ]
+        }
+      }
+    }, {
+      "name" : "Update a template",
+      "request" : {
+        "method" : "PUT",
+        "header" : [ {
+          "key" : "Authorization",
+          "value" : "Bearer {{bearerToken}}"
+        }, {
+          "key" : "Content-Type",
+          "value" : "application/json"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/templates/{{{resourceId}}}",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "templates", "{{{resourceId}}}" ]
+        },
+        "body" : {
+          "mode" : "raw",
+          "raw" : "{\n  \"name\" : \"name\",\n  \"subject\" : \"subject\",\n  \"content\" : \"content\"\n}",
+          "options" : {
+            "raw" : {
+              "language" : "json"
+            }
+          }
+        }
+      }
+    } ]
+  }, {
+    "name" : "Logs",
+    "item" : [ {
+      "name" : "List notification logs",
+      "request" : {
+        "method" : "GET",
+        "header" : [ {
+          "key" : "Authorization",
+          "value" : "Bearer {{bearerToken}}"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/logs?recipient=sample-recipient&type=EMAIL&status=PENDING&fromDate=2026-08-13T08:25:01.563893497Z&toDate=2026-08-13T08:25:01.563959337Z&page=1&size=1",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "logs" ],
+          "query" : [ {
+            "key" : "recipient",
+            "value" : "sample-recipient"
+          }, {
+            "key" : "type",
+            "value" : "EMAIL"
+          }, {
+            "key" : "status",
+            "value" : "PENDING"
+          }, {
+            "key" : "fromDate",
+            "value" : "2026-08-13T08:25:01.564036419Z"
+          }, {
+            "key" : "toDate",
+            "value" : "2026-08-13T08:25:01.564045526Z"
+          }, {
+            "key" : "page",
+            "value" : 1
+          }, {
+            "key" : "size",
+            "value" : 1
+          } ]
+        }
+      }
+    }, {
+      "name" : "Get log by ID",
+      "request" : {
+        "method" : "GET",
+        "header" : [ {
+          "key" : "Authorization",
+          "value" : "Bearer {{bearerToken}}"
+        }, {
+          "key" : "Accept",
+          "value" : "application/json"
+        } ],
+        "url" : {
+          "raw" : "{{baseUrl}}/logs/{{{resourceId}}}",
+          "host" : [ "{{baseUrl}}" ],
+          "path" : [ "logs", "{{{resourceId}}}" ]
+        }
+      }
+    } ]
+  } ]
+}
